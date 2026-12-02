@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import xml.etree.ElementTree as ET
 import os
 from pathlib import Path
 import shutil
@@ -104,6 +105,13 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
                         return (res.status, res.read().decode(), dict(res.headers)) if return_headers else (res.status, res.read().decode())
                 except urllib.error.HTTPError as res:
                     return (res.code, res.read().decode(), dict(res.headers)) if return_headers else (res.code, res.read().decode())
+            def vendor_error(service, body):
+                if service == 's3':
+                    error = ET.fromstring(body)
+                    return error.findtext('Code'), error.findtext('Message')
+                error = json.loads(body)
+                return error['__type'], error['message']
+
             for service in ('s3', 'dynamodb', 'sqs'):
                 for label, kwargs in [('missing', {'signed': False}), ('unknown', {'key': 'unknown'}), ('malformed', {'malformed': True}),
                                       ('wrong-secret', {'secret': 'wrong-dummy-secret'}), ('tampered', {'tamper': True}),
@@ -111,13 +119,13 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
                                       ('empty-policy', {'key': 'empty', 'secret': 'empty-secret'})]:
                     status, body = request(service, 'awssim-' + label, **kwargs)
                     assert status == 403, (service, label, status, body)
-                    assert ('<Code>' in body if service == 's3' else '__type' in json.loads(body)), body
+                    assert vendor_error(service, body)[0] in {'SignatureDoesNotMatch', 'InvalidAccessKeyId', 'UnrecognizedClientException', 'AccessDenied', 'AccessDeniedException'}, body
                     assert 'wrong-dummy-secret' not in body and 'empty-secret' not in body
                     checks.append(service + ':' + label)
                 for name, expected in [('awssim-allowed', 200), ('awssim-denied', 403), ('outside-prefix', 403)]:
                     status, body = request(service, name)
                     assert status == expected, (service, name, status, body)
-                    if expected == 403: assert 'AccessDenied' in body
+                    if expected == 403: assert vendor_error(service, body)[0] == ('AccessDenied' if service == 's3' else 'AccessDeniedException')
                     checks.append(service + ':' + name)
                 status, body = request(service, 'awssim-custom', key='custom', secret='unique-dummy-secret')
                 assert status == 200, (service, status, body)
@@ -129,14 +137,14 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
                     checks.append('S3 signed ' + mode + (' tampering rejected' if tamper else ' accepted'))
             for kwargs in ({'method_override': 'POST'}, {'extra_headers': {'x-amz-copy-source': '/awssim-allowed/chunks'}}):
                 status, body = request('s3', 'awssim-allowed/unsupported', key='unrestricted', secret='unrestricted-secret', **kwargs)
-                assert status == 403 and 'Unsupported S3 operation' in body, (status, body)
+                assert status == 403 and vendor_error('s3', body) == ('AccessDenied', 'Unsupported S3 operation in enforced mode'), (status, body)
                 checks.append('S3 compound operation rejected')
             for service in ('dynamodb', 'sqs'):
                 status, body = request(service, 'awssim-allowed', key='unrestricted', secret='unrestricted-secret', query='QueueUrl=spoofed')
-                assert status == 403 and 'Unsupported JSON request route' in body, (service, status, body)
+                assert status == 403 and vendor_error(service, body) == ('AccessDenied', 'Unsupported JSON request route'), (service, status, body)
                 checks.append(service + ': query/body resource confusion rejected')
             status, body = request('s3', 'awssim-allowed//ambiguous', key='unrestricted', secret='unrestricted-secret')
-            assert status == 403 and 'Unsupported S3 operation' in body
+            assert status == 403 and vendor_error('s3', body) == ('AccessDenied', 'Unsupported S3 operation in enforced mode')
             checks.append('S3 ambiguous path rejected')
             # S3 SDK x-id query parameter compatibility + SigV4 canonical query verification + fail-closed unknown query params
             status, body = request('s3', 'awssim-allowed/xid-obj', key='unrestricted', secret='unrestricted-secret',
@@ -160,12 +168,12 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
             checks.append('S3 x-id query parameter and x-amz-meta-* underscore signed headers accepted')
             status, body = request('s3', 'awssim-allowed/xid-tamper', key='unrestricted', secret='unrestricted-secret',
                                    query='x-id=PutObject', wire_query='x-id=GetObject', body_override=b'payload')
-            assert status == 403 and 'SignatureDoesNotMatch' in body, (status, body)
+            assert status == 403 and vendor_error('s3', body)[0] == 'SignatureDoesNotMatch', (status, body)
             checks.append('S3 x-id query tampering rejected by SigV4 verification')
             for bad_query in ('uploads=&x-id=CreateMultipartUpload', 'acl=&x-id=GetBucketAcl', 'versioning=&x-id=GetBucketVersioning'):
                 status, body = request('s3', 'awssim-allowed', key='unrestricted', secret='unrestricted-secret',
                                        method_override='GET', query=bad_query)
-                assert status == 403 and 'Unsupported S3 operation' in body, (bad_query, status, body)
+                assert status == 403 and vendor_error('s3', body) == ('AccessDenied', 'Unsupported S3 operation in enforced mode'), (bad_query, status, body)
             checks.append('S3 semantic query parameters fail closed even with x-id')
             status, body, hdrs = request('s3', 'awssim-denied', method_override='HEAD', return_headers=True)
             assert status == 403 and body == '' and hdrs.get('x-amzn-errortype') == 'AccessDenied', (status, body, hdrs)
@@ -173,7 +181,7 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
             # SQS ChangeMessageVisibility & PurgeQueue in enforced mode
             status, body = request('sqs', 'awssim-denied', target_override='AmazonSQS.ChangeMessageVisibility',
                                    body_override=json.dumps({'QueueUrl': f'{endpoint}/000000000000/awssim-denied', 'ReceiptHandle': 'rh', 'VisibilityTimeout': 0}).encode())
-            assert status == 403 and 'AccessDeniedException' in body, (status, body)
+            assert status == 403 and vendor_error('sqs', body)[0] == 'AccessDeniedException', (status, body)
             status, body = request('sqs', 'awssim-allowed', key='unrestricted', secret='unrestricted-secret',
                                    target_override='AmazonSQS.PurgeQueue',
                                    body_override=json.dumps({'QueueUrl': f'{endpoint}/000000000000/awssim-allowed'}).encode())
@@ -181,7 +189,7 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
             checks.append('SQS ChangeMessageVisibility and PurgeQueue supported in enforced mode')
             status, body = request('sqs', 'awssim-denied', target_override='AmazonSQS.SetQueueAttributes',
                                    body_override=json.dumps({'QueueUrl': f'{endpoint}/000000000000/awssim-denied', 'Attributes': {'VisibilityTimeout': '30'}}).encode())
-            assert status == 403 and 'AccessDeniedException' in body, (status, body)
+            assert status == 403 and vendor_error('sqs', body)[0] == 'AccessDeniedException', (status, body)
             status, body = request('sqs', 'awssim-allowed', key='unrestricted', secret='unrestricted-secret',
                                    target_override='AmazonSQS.SetQueueAttributes',
                                    body_override=json.dumps({'QueueUrl': f'{endpoint}/000000000000/awssim-allowed', 'Attributes': {'VisibilityTimeout': '30'}}).encode())
@@ -190,55 +198,54 @@ with tempfile.TemporaryDirectory(prefix='awssim-auth-') as folder:
             if os.environ.get('LMAWS_BINARY'):
                 client = str(Path(os.environ['LMAWS_BINARY']).resolve())
                 probe = subprocess.run([client, '--lmcode-schema', '--json'], capture_output=True, text=True, timeout=30)
-                if probe.returncode != 0:
-                    print('SKIP lmaws SDK auth integration: pinned host lacks current --lmcode-schema discovery')
-                else:
-                    (folder / 'schema.json').write_text(probe.stdout)
-                    compiler = os.environ.get('LMSCRIPT_BIN') or shutil.which('lmscript')
-                    assert compiler, 'LMSCRIPT_BIN is required for current lmcode integration'
-                    def run_lmoci_sdk(ledger):
-                        program = (
-                            'program = _lmcode_ schema="schema.json";\n'
-                            'let cloud = aws.region("us-east-1");\n'
-                            'let run = cloud.run("awssimauth", "owned.jsonl");\n'
-                            'let item = run.' + kind + '("denied");\n'
-                            'end _lmcode_\n'
-                            'let result = run_lmcode(program, {command:[' + json.dumps(client) + ', "--live", "--profile", "lmaws", "--lmcode", "$DSLFILE"]});\n'
-                            'println(json_stringify(result));\n')
-                        (folder / 'deny.lms').write_text(program)
-                        run_env = {**ENV, 'LMAWS_ENDPOINT': endpoint, 'LMAWS_LIVE': '1', 'CI': 'true',
-                                   'LMAWS_LEDGER_DIR': str(folder / ledger)}
-                        return subprocess.run([compiler, 'deny.lms'], cwd=folder, env=run_env,
-                                              capture_output=True, text=True, timeout=120)
-                    for kind in ('table', 'queue', 'bucket'):
-                        (folder / 'owned.jsonl').unlink(missing_ok=True)
-                        sdk = run_lmoci_sdk('ledgers')
-                        assert sdk.returncode == 0, (sdk.returncode, sdk.stdout, sdk.stderr)
-                        result = json.loads(sdk.stdout.strip().splitlines()[-1])
-                        assert result.get('ok') is False and 'HTTP 403' in result.get('message', ''), (sdk.stdout, sdk.stderr)
-                        assert 'unique-dummy-secret' not in sdk.stdout + sdk.stderr
-                        checks.append('lmaws ' + kind + ' manifest error surfaced without secret leakage')
-                    process.terminate(); process.wait(timeout=20)
-                    config['credentials'][0]['secretAccessKey'] = 'rotated-dummy-secret'
-                    (folder / 'auth.json').write_text(json.dumps(config))
-                    process = subprocess.Popen(COMMAND + ['serve', '--port', str(port), '--auth', 'enforce', '--auth-config', str(folder / 'auth.json')], env=ENV, stdout=log, stderr=log)
-                    deadline = time.monotonic() + 120
-                    while True:
-                        assert process.poll() is None
-                        try:
-                            with urllib.request.urlopen(endpoint + '/_floci/health', timeout=1): break
-                        except OSError: pass
-                        assert time.monotonic() < deadline
-                        time.sleep(.2)
+                assert probe.returncode == 0, ('lmaws schema discovery is required', probe.stderr)
+                assert json.loads(probe.stdout).get('dsl.schema') == 2
+                (folder / 'schema.json').write_text(probe.stdout)
+                compiler = os.environ.get('LMSCRIPT_BIN') or shutil.which('lmscript')
+                assert compiler, 'LMSCRIPT_BIN is required for current lmcode integration'
+                def run_lmaws_sdk(ledger):
+                    program = (
+                        'program = _lmcode_ schema="schema.json";\n'
+                        'let cloud = aws.region("us-east-1");\n'
+                        'let run = cloud.run("awssimauth", "owned.jsonl");\n'
+                        'let item = run.' + kind + '("denied");\n'
+                        'end _lmcode_\n'
+                        'let result = run_lmcode(program, {command:[' + json.dumps(client) + ', "--live", "--profile", "lmaws", "--lmcode", "$DSLFILE"]});\n'
+                        'println(json_stringify(result));\n')
+                    (folder / 'deny.lms').write_text(program)
+                    run_env = {**ENV, 'LMAWS_ENDPOINT': endpoint, 'LMAWS_LIVE': '1', 'CI': 'true',
+                               'LMAWS_LEDGER_DIR': str(folder / ledger)}
+                    return subprocess.run([compiler, 'deny.lms'], cwd=folder, env=run_env,
+                                          capture_output=True, text=True, timeout=120)
+                for kind in ('table', 'queue', 'bucket'):
                     (folder / 'owned.jsonl').unlink(missing_ok=True)
-                    sdk = run_lmoci_sdk('ledgers2')
+                    sdk = run_lmaws_sdk('ledgers')
                     assert sdk.returncode == 0, (sdk.returncode, sdk.stdout, sdk.stderr)
                     result = json.loads(sdk.stdout.strip().splitlines()[-1])
-                    assert result.get('ok') is False and 'HTTP 403' in result.get('message', ''), (sdk.stdout, sdk.stderr)
-                    assert 'rotated-dummy-secret' not in sdk.stdout + sdk.stderr
-                    status, body = request('s3', 'awssim-rotation')
-                    assert status == 403 and 'SignatureDoesNotMatch' in body
-                    checks.append('lmaws signature error surfaced without secret leakage')
+                    assert result == {'ok': False, 'phase': 'run', 'code': 'RUN_HOST', 'message': 'AWS ' + ('AWS_SERVICE_ERROR' if kind == 'bucket' else 'AccessDeniedException') + ' (HTTP 403)'}, result
+                    assert 'unique-dummy-secret' not in sdk.stdout + sdk.stderr
+                    checks.append('lmaws ' + kind + ' manifest error surfaced without secret leakage')
+                process.terminate(); process.wait(timeout=20)
+                config['credentials'][0]['secretAccessKey'] = 'rotated-dummy-secret'
+                (folder / 'auth.json').write_text(json.dumps(config))
+                process = subprocess.Popen(COMMAND + ['serve', '--port', str(port), '--auth', 'enforce', '--auth-config', str(folder / 'auth.json')], env=ENV, stdout=log, stderr=log)
+                deadline = time.monotonic() + 120
+                while True:
+                    assert process.poll() is None
+                    try:
+                        with urllib.request.urlopen(endpoint + '/_floci/health', timeout=1): break
+                    except OSError: pass
+                    assert time.monotonic() < deadline
+                    time.sleep(.2)
+                (folder / 'owned.jsonl').unlink(missing_ok=True)
+                sdk = run_lmaws_sdk('ledgers2')
+                assert sdk.returncode == 0, (sdk.returncode, sdk.stdout, sdk.stderr)
+                result = json.loads(sdk.stdout.strip().splitlines()[-1])
+                assert result == {'ok': False, 'phase': 'run', 'code': 'RUN_HOST', 'message': 'AWS AWS_SERVICE_ERROR (HTTP 403)'}, result
+                assert 'rotated-dummy-secret' not in sdk.stdout + sdk.stderr
+                status, body = request('s3', 'awssim-rotation')
+                assert status == 403 and vendor_error('s3', body)[0] == 'SignatureDoesNotMatch'
+                checks.append('lmaws signature error surfaced without secret leakage')
             log.flush()
             assert 'unique-dummy-secret' not in (folder / 'server.log').read_text(errors='replace')
         except BaseException:

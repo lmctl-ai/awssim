@@ -1,4 +1,5 @@
-# Compile-only lmcode body for a manifest-capable lmaws host.
+# Requires lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
+# Compile and execute the SDK program through run_lmcode.
 cfg = read_json("sdk.json");
 bucket_name = expand("lmaws-templates-${name}", {name: cfg.name});
 program = _lmcode_ schema="schema.json";

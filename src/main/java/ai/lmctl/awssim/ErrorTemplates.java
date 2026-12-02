@@ -14,8 +14,8 @@ final class ErrorTemplates {
             """;
 
     static String render(boolean xml, String code, String message) {
-        return xml ? XML.formatted(escapeXml(code), escapeXml(message))
-                : JSON_ERROR.formatted(quote(code), quote(message));
+        return (xml ? XML.formatted(escapeXml(code), escapeXml(message))
+                : JSON_ERROR.formatted(quote(code), quote(message))).stripTrailing();
     }
 
     static String startup(String endpoint) {

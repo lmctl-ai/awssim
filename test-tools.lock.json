@@ -1,0 +1,13 @@
+{
+  "lmscript": "0.2.501",
+  "lmaws": {
+    "version": "v0.1.34",
+    "sha256": {
+      "linux-arm64": "37850144de150681f0cd38b48bb14c9f793990583cffd75fd4c42e5d6e1db34b",
+      "linux-x64": "f7bf39679616486bbd0042bd19eff55b6715ce2d4b9886e01fac833ec830a839",
+      "macos-arm64": "d6916d9ae8ebde754ab891044866645db0bd2d64820369a9686c5a3acdce7743",
+      "macos-x64": "55e340d4d669504b8b0e36ae29edca528e1836da13d382e90e05538039bad4c4",
+      "windows-x64.exe": "c9ded5416e8e10fef6ad46f8ef54abe99fbdf01e9cb62cc1ddf377afda864191"
+    }
+  }
+}

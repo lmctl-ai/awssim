@@ -29,9 +29,8 @@ ENGINE = os.environ.get('LMSCRIPT_BIN') or shutil.which('lmscript')
 CLIENT = os.environ.get('LMAWS_BINARY')
 assert ENGINE and CLIENT, 'Set LMSCRIPT_BIN and LMAWS_BINARY (see README)'
 LMAWS_SCHEMA_PROBE = subprocess.run([CLIENT, '--lmcode-schema', '--json'], capture_output=True, text=True, timeout=30)
-LMAWS_LMCODE_AVAILABLE = LMAWS_SCHEMA_PROBE.returncode == 0
-if not LMAWS_LMCODE_AVAILABLE:
-    print('SKIP lmaws SDK lmcode invocation: pinned host does not expose the current --lmcode-schema discovery surface')
+assert LMAWS_SCHEMA_PROBE.returncode == 0, ('lmaws schema discovery is required', LMAWS_SCHEMA_PROBE.stderr)
+assert json.loads(LMAWS_SCHEMA_PROBE.stdout).get('dsl.schema') == 2, 'lmaws schema v2 is required'
 ENV = {k: v for k, v in os.environ.items()
        if not k.startswith(('AWS_', 'FLOCI_', 'QUARKUS_', 'SIM_', 'LMAWS_')) and 'proxy' not in k.lower()}
 ENV.update(AWS_ACCESS_KEY_ID='test', AWS_SECRET_ACCESS_KEY='test', AWS_REGION='us-east-1',
@@ -84,12 +83,11 @@ with tempfile.TemporaryDirectory(prefix='awssim-templates-') as tmp:
             validate_payload(file.stem, json.loads(file.read_text()))
         checks.append(mode + ': all generated payloads reject unresolved placeholders (literal fixture allowlist)')
         assert payload('send')['MessageBody'] == expected
-        if LMAWS_LMCODE_AVAILABLE:
-            (folder / 'schema.json').write_text(LMAWS_SCHEMA_PROBE.stdout)
-            shutil.copyfile(ROOT / 'examples/templates-client.lms', folder / 'client.lms')
+        (folder / 'schema.json').write_text(LMAWS_SCHEMA_PROBE.stdout)
+        shutil.copyfile(ROOT / 'examples/templates-client.lms', folder / 'client.lms')
         with (folder / 'server.log').open('w+') as log:
             server = subprocess.Popen(COMMAND + ['serve', '--port', str(port), '--auth', mode,
-                                      '--auth-config', str(folder / 'auth.json')],
+                                      *(['--auth-config', str(folder / 'auth.json')] if mode == 'enforce' else [])],
                                       env=env, cwd=folder, stdout=log, stderr=log)
             try:
                 deadline = time.monotonic() + 120
@@ -133,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix='awssim-templates-') as tmp:
                     assert status == 403 and result['__type'] == 'AccessDeniedException', (status, result)
                     assert result['message'] == 'Access denied by policy'
                 checks.append(mode + ': four SQS template requests, typed count, attributes and policy')
-                # S3 content validation must run even if the optional SDK host is old.
+                # Independently verify the bytes written through the signed wire protocol.
                 bucket_path = '/lmaws-templates-wire'
                 status, body = request('s3', 'PUT', bucket_path)
                 assert status == 200, (status, body)
@@ -181,16 +179,16 @@ with tempfile.TemporaryDirectory(prefix='awssim-templates-') as tmp:
                     assert status == 200 and result['QueueUrl'] == payload('send')['QueueUrl'], (status, result)
                 checks.append(mode + ': one-bit SigV4 tampering JSON error/control')
 
-                if LMAWS_LMCODE_AVAILABLE:
-                    sdk_env = {**env, 'LMAWS_BINARY': CLIENT}
-                    run([ENGINE, 'client.lms'], run_env=sdk_env)
-                    objects = json.loads((folder / 'objects.json').read_text())
-                    assert len(objects) == 1 and objects[0]['key'] == 'quoted.txt', objects
-                    # S3's single-part ETag verifies the actual SDK-written bytes before cleanup.
-                    assert objects[0]['etag'].strip('"') == hashlib.md5(expected.encode('utf-8')).hexdigest(), objects
-                    status, body = request('s3', 'GET', '/lmaws-templates-object/quoted.txt')
-                    assert status == 404, (status, body)
-                    checks.append(mode + ': optional lmaws S3 content digest and cleanup')
+                sdk_env = {**env, 'LMAWS_BINARY': CLIENT}
+                run([ENGINE, '--check', 'client.lms'], run_env=sdk_env)
+                run([ENGINE, 'client.lms'], run_env=sdk_env)
+                objects = json.loads((folder / 'objects.json').read_text())
+                assert len(objects) == 1 and objects[0]['key'] == 'quoted.txt', objects
+                # S3's single-part ETag verifies the actual SDK-written bytes before cleanup.
+                assert objects[0]['etag'].strip('"') == hashlib.md5(expected.encode('utf-8')).hexdigest(), objects
+                status, body = request('s3', 'GET', '/lmaws-templates-object/quoted.txt')
+                assert status == 404, (status, body)
+                checks.append(mode + ': lmaws S3 content digest and cleanup')
 
                 # The exact same CreateQueue payload succeeds under the original policy.
                 status, result = sqs('CreateQueue', 'create.json')
@@ -202,7 +200,7 @@ with tempfile.TemporaryDirectory(prefix='awssim-templates-') as tmp:
                 server.terminate()
                 server.wait(timeout=20)
                 server = subprocess.Popen(COMMAND + ['serve', '--port', str(port), '--auth', mode,
-                                          '--auth-config', str(folder / 'auth.json')],
+                                          *(['--auth-config', str(folder / 'auth.json')] if mode == 'enforce' else [])],
                                           env=env, cwd=folder, stdout=log, stderr=log)
                 deadline = time.monotonic() + 120
                 while True:
@@ -230,4 +228,4 @@ with tempfile.TemporaryDirectory(prefix='awssim-templates-') as tmp:
                 except subprocess.TimeoutExpired:
                     server.kill(); server.wait()
                     raise AssertionError('server shutdown timeout')
-print(json.dumps({'ok': True, 'engine': ENGINE, 'check_count': len(checks), 'sdk_available': LMAWS_LMCODE_AVAILABLE, 'checks': checks}, indent=2))
+print(json.dumps({'ok': True, 'engine': ENGINE, 'check_count': len(checks), 'sdk_available': True, 'checks': checks}, indent=2))

@@ -82,7 +82,7 @@ jobs:
       - name: Current lmscript compiler in a private prefix
         if: runner.os != 'Windows'
         run: |
-          npm install --prefix "$RUNNER_TEMP/compiler" --no-save --package-lock=false @lmctl-ai/lmctl@latest
+          npm install --prefix "$RUNNER_TEMP/compiler" --no-save --package-lock=false "@lmctl-ai/lmctl@$(python -c 'import json; print(json.load(open("test-tools.lock.json"))["lmscript"])')"
           echo "$RUNNER_TEMP/compiler/node_modules/.bin" >> "$GITHUB_PATH"
           echo "LMSCRIPT_BIN=$RUNNER_TEMP/compiler/node_modules/.bin/lmscript" >> "$GITHUB_ENV"
       - name: Pinned lmaws client

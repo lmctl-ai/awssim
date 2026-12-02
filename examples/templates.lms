@@ -1,4 +1,8 @@
+# Requires lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
 # Run through scripts/test-templates.py: ARGV[0] is its isolated loopback endpoint.
+endpoint = "";
+if (len(ARGV) > 0) { endpoint = ARGV[0]; }
+assert(endpoint != "", "usage: templates.lms LOOPBACK_ENDPOINT");
 name = "awssim-template";
 account = "000000000000";
 region = "us-east-1";
@@ -6,7 +10,7 @@ message = "hello \"quoted\" 雪 \\ path ${opaque}";
 count = 1;
 actions = ["sqs:CreateQueue", "sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteQueue"];
 arn = expand("arn:aws:sqs:${region}:${account}:${name}", {region: region, account: account, name: name});
-queue_url = expand("${endpoint}/${account}/${name}", {endpoint: ARGV[0], account: account, name: name});
+queue_url = expand("${endpoint}/${account}/${name}", {endpoint: endpoint, account: account, name: name});
 create = _json_;
 {"QueueName": ${name}, "tags": {"purpose": "template ${name}"}}
 end _json_

@@ -13,7 +13,11 @@ public final class AuthConfig {
     static volatile Map<String, Credential> credentials;
     static void configure(String mode, String file) {
         if (!Set.of("open", "enforce").contains(mode)) throw new IllegalArgumentException("auth must be open or enforce");
-        if (mode.equals("open")) { credentials = null; return; }
+        if (mode.equals("open")) {
+            if (file != null) throw new IllegalArgumentException("auth config requires --auth enforce");
+            credentials = null;
+            return;
+        }
         try {
             if (file == null) throw new IllegalArgumentException();
             JsonNode root = new ObjectMapper().readTree(Path.of(file).toFile());

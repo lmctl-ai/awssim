@@ -113,13 +113,11 @@ Tests require AWS CLI (`aws`) and use explicit loopback endpoints and dummy cred
 They force a nonexistent Docker socket and verify S3 bytes, DynamoDB items, SQS messages, occupied-port errors, graceful
 shutdown, persistence across restart, and deletion of test resources.
 
-`examples/templates-client.lms` is now a compile-only lmcode program executed
-through `run_lmcode` and the invocation manifest. The pinned lmaws v0.1.27 release
-does not yet expose the current schema flag or manifest protocol, so the optional
-SDK integration prints an explicit skip instead of generating older bytecode.
-When a compatible host is released, set `LMAWS_BINARY` to that verified asset and
-`LMSCRIPT_BIN` to a private current compiler. The compiler and client remain test
-only dependencies.
+`examples/templates-client.lms` is checked, compiled, and executed through
+`run_lmcode` against the real lmaws SDK host in every Linux/macOS CI job. Schema
+discovery, compilation and execution failures fail the job. Test tool versions
+and native client SHA-256 checksums live in `test-tools.lock.json`; the fetcher
+verifies the client asset and CI installs that exact compiler in a private prefix.
 
 ## Design
 
@@ -149,10 +147,14 @@ Ubuntu 22.04 and requires glibc 2.35+ and libz; Windows needs the Visual C++ run
 
 ### Template-driven LMScript integration
 
+Requires lmscript >= 0.2.501 (or lmscript-mono >= 2026-12-01).
+Engines <= 0.2.444 are not supported for these examples. The verified CI pin is
+stored only in `test-tools.lock.json`.
+
 `examples/templates.lms` authors request bodies and the enforce-mode credential
 policy with `_json_` blocks. It preserves numeric/list types and safely inserts
 quotes, Unicode, backslashes and literal `${opaque}` text. `expand()` constructs
-only non-JSON queue URLs and policy ARNs. With a compatible lmaws host,
+only non-JSON queue URLs and policy ARNs. With the pinned lmaws host,
 `examples/templates-client.lms` passes the generated values to its schema to
 create an owned S3 bucket, write an object, inspect its content digest, and clean up.
 
@@ -160,7 +162,7 @@ Run the complete isolated open/enforce example against a built simulator:
 
 ```sh
 LMAWS_BINARY="$(python3 scripts/fetch-test-client.py)"
-npm install --prefix .cache/lmctl --no-save --package-lock=false @lmctl-ai/lmctl@latest
+npm install --prefix .cache/lmctl --no-save --package-lock=false "@lmctl-ai/lmctl@$(python3 -c 'import json; print(json.load(open("test-tools.lock.json"))["lmscript"])')"
 LMSCRIPT_BIN="$PWD/.cache/lmctl/node_modules/.bin/lmscript" \
 LMAWS_BINARY="$LMAWS_BINARY" \
 python3 scripts/test-templates.py "$PWD/dist/awssim"
@@ -191,16 +193,20 @@ remains allowed before restart, then flips to `AccessDeniedException` after
 restart in enforce mode. Open mode is the control and remains allowed. S3 policy
 denials assert the XML code and message independently of SDK availability.
 
-The pinned lmaws v0.1.27 does not expose the current `--lmcode-schema` protocol,
-so its optional SDK invocation is reported as skipped. Core S3/SQS/DynamoDB wire
-checks always run. With a compatible host, the SDK path also checks the S3 object
-key and single-part content digest before verifying cleanup. The summary reports
-`check_count` and `sdk_available` explicitly (14 groups without the optional SDK,
-16 with it). CI retains its existing current-engine installation. Locally, run
-once with `LMSCRIPT_BIN=/home/ubuntu/lmctl-mono/bin/lmscript` and once with
+The lmaws SDK program runs in both auth modes, checks the S3 object key and
+single-part content digest, and verifies cleanup. All 16 template check groups
+are required; missing or incompatible schema discovery is an error, not a skip.
+CI retains its compiler installation in a private prefix, with its version pinned
+in the tool lock. Locally, run once with
+`LMSCRIPT_BIN=/home/ubuntu/lmctl-mono/bin/lmscript` and once with
 `LMSCRIPT_BIN="$(command -v lmscript)"`; neither changes the global installation.
 
 All state disappears with the isolated server. Linux/macOS CI runs this suite;
 Windows retains its existing wire/auth regression suite. Our Java auth error
 responses use text blocks with per-value JSON/XML escaping, tested on all five
 platforms.
+
+`--auth-config FILE` (including `SIM_AUTH_CONFIG`) requires enforce mode.
+Combining it with explicit or default open mode exits 2 with the JSON usage
+message `auth config requires --auth enforce`; the file is never read in open
+mode. The template harness supplies the file only when running enforce mode.

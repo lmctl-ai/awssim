@@ -8,6 +8,10 @@ import org.xml.sax.InputSource;
 public class ErrorTemplatesTest {
     public static void main(String[] args) throws Exception {
         String value = "quotes \" ' & < > 雪 \\ newline\n%s ${message}";
+        for (boolean xml : new boolean[] {false, true}) {
+            String rendered = ErrorTemplates.render(xml, value, value);
+            if (!rendered.equals(rendered.stripTrailing())) throw new AssertionError("Trailing whitespace");
+        }
         var json = new ObjectMapper().readTree(ErrorTemplates.render(false, value, value));
         if (!value.equals(json.get("__type").asText()) || !value.equals(json.get("message").asText()))
             throw new AssertionError("JSON round trip");
