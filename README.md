@@ -171,12 +171,36 @@ first; the wire checks use its Apache-2.0 botocore signer. For source-build chec
 set `LMSCRIPT_BIN` to a compiler built from an owned current mono worktree. These
 commands use a private npm prefix and do not change the global compiler.
 
-The runner creates temporary state and dummy `test/test` credentials, starts its
-own loopback server, and checks four SQS request templates (create, send, receive,
-delete), message attributes and content equality, S3 SDK results and cleanup.
-Deleting the queue succeeds in open mode and produces an asserted AWS JSON 403
-in enforce mode; creating a bucket outside the policy produces an asserted XML
-403. All state disappears with the isolated server. Linux/macOS CI runs this
-suite; Windows retains the wire/auth regression suite because the pinned lmaws
-release has no Windows binary. Our Java auth error responses use text blocks
-with per-value JSON/XML escaping, tested on all five platforms.
+The runner creates temporary state and dummy `test/test` credentials and starts
+its own loopback server. In each auth mode it checks SQS create/send/receive/delete,
+S3 put/get byte equality, and DynamoDB create/put/get/delete with complete item
+and UTF-8 byte equality. Quotes, backslashes, Unicode and a literal `${opaque}`
+marker survive all three services. Current `_json_` blocks return `Data`; the
+example explicitly calls `.value()` before writing or inspecting the JSON.
+
+A recursive check rejects unresolved `${` placeholders in every generated
+payload and policy. The only exceptions are exact hostile fixture values at
+three named body fields and the SQS attribute field; arbitrary `${opaque}` text
+elsewhere is rejected. This reconciles placeholder checking with intentional
+opaque text instead of deleting or expanding the fixture.
+
+Negative checks flip one bit of a valid SigV4 signature and assert the vendor
+`SignatureDoesNotMatch` JSON 403 (open mode remains permissive). A second
+`_json_` policy rewrites the same auth-config file. The same CreateQueue request
+remains allowed before restart, then flips to `AccessDeniedException` after
+restart in enforce mode. Open mode is the control and remains allowed. S3 policy
+denials assert the XML code and message independently of SDK availability.
+
+The pinned lmaws v0.1.27 does not expose the current `--lmcode-schema` protocol,
+so its optional SDK invocation is reported as skipped. Core S3/SQS/DynamoDB wire
+checks always run. With a compatible host, the SDK path also checks the S3 object
+key and single-part content digest before verifying cleanup. The summary reports
+`check_count` and `sdk_available` explicitly (14 groups without the optional SDK,
+16 with it). CI retains its existing current-engine installation. Locally, run
+once with `LMSCRIPT_BIN=/home/ubuntu/lmctl-mono/bin/lmscript` and once with
+`LMSCRIPT_BIN="$(command -v lmscript)"`; neither changes the global installation.
+
+All state disappears with the isolated server. Linux/macOS CI runs this suite;
+Windows retains its existing wire/auth regression suite. Our Java auth error
+responses use text blocks with per-value JSON/XML escaping, tested on all five
+platforms.
