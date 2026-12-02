@@ -152,9 +152,9 @@ Ubuntu 22.04 and requires glibc 2.35+ and libz; Windows needs the Visual C++ run
 `examples/templates.lms` authors request bodies and the enforce-mode credential
 policy with `_json_` blocks. It preserves numeric/list types and safely inserts
 quotes, Unicode, backslashes and literal `${opaque}` text. `expand()` constructs
-only non-JSON queue URLs and policy ARNs. `examples/templates-client.lms` passes
-the generated values to the pinned lmaws schema: create an owned S3 bucket,
-write an object, inspect its key, and clean up.
+only non-JSON queue URLs and policy ARNs. With a compatible lmaws host,
+`examples/templates-client.lms` passes the generated values to its schema to
+create an owned S3 bucket, write an object, inspect its content digest, and clean up.
 
 Run the complete isolated open/enforce example against a built simulator:
 

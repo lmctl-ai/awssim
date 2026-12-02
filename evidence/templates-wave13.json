@@ -1,0 +1,232 @@
+{
+  "sourceCommit": "4f47455953ad81a34eb4e71cb657c5154bddf90b",
+  "ci": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483",
+  "reviewFindings": [
+    "Current _json_ Data values need explicit .value() before write_json; this caused main run 44579465419 to fail.",
+    "Optional legacy lmaws discovery skipped S3 wire/content and XML denial checks; these are now independent.",
+    "SDK listing alone did not verify content; compatible-host branch now checks the single-part digest.",
+    "Placeholder detection must allow only exact hostile fixture fields, preserving literal ${opaque}."
+  ],
+  "localBinary": {
+    "release": "v0.2.29",
+    "sha256": "7a2aeaa97926a8648f125c80705c37e7767507bc538055572b786944a54eeb7c"
+  },
+  "monoVersion": "lmscript 0.2.38",
+  "globalVersion": "lmscript 0.2.501",
+  "monoTemplates": {
+    "ok": true,
+    "engine": "/home/ubuntu/lmctl-mono/bin/lmscript",
+    "check_count": 14,
+    "sdk_available": false,
+    "checks": [
+      "open: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+      "open: four SQS template requests, typed count, attributes and policy",
+      "open: S3 hostile UTF-8 bytes round trip and cleanup",
+      "open: S3 vendor XML policy boundary",
+      "open: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+      "open: one-bit SigV4 tampering JSON error/control",
+      "open: policy rewrite/restart changes allow to deny only in enforce mode",
+      "enforce: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+      "enforce: four SQS template requests, typed count, attributes and policy",
+      "enforce: S3 hostile UTF-8 bytes round trip and cleanup",
+      "enforce: S3 vendor XML policy boundary",
+      "enforce: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+      "enforce: one-bit SigV4 tampering JSON error/control",
+      "enforce: policy rewrite/restart changes allow to deny only in enforce mode"
+    ]
+  },
+  "globalTemplates": {
+    "ok": true,
+    "engine": "/home/ubuntu/.nvm/versions/node/v24.22.0/bin/lmscript",
+    "check_count": 14,
+    "sdk_available": false,
+    "checks": [
+      "open: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+      "open: four SQS template requests, typed count, attributes and policy",
+      "open: S3 hostile UTF-8 bytes round trip and cleanup",
+      "open: S3 vendor XML policy boundary",
+      "open: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+      "open: one-bit SigV4 tampering JSON error/control",
+      "open: policy rewrite/restart changes allow to deny only in enforce mode",
+      "enforce: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+      "enforce: four SQS template requests, typed count, attributes and policy",
+      "enforce: S3 hostile UTF-8 bytes round trip and cleanup",
+      "enforce: S3 vendor XML policy boundary",
+      "enforce: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+      "enforce: one-bit SigV4 tampering JSON error/control",
+      "enforce: policy rewrite/restart changes allow to deny only in enforce mode"
+    ]
+  },
+  "auth": {
+    "ok": true,
+    "checks": [
+      "s3:missing",
+      "s3:unknown",
+      "s3:malformed",
+      "s3:wrong-secret",
+      "s3:tampered",
+      "s3:expired",
+      "s3:scope",
+      "s3:empty-policy",
+      "s3:awssim-allowed",
+      "s3:awssim-denied",
+      "s3:outside-prefix",
+      "s3:configured-key",
+      "dynamodb:missing",
+      "dynamodb:unknown",
+      "dynamodb:malformed",
+      "dynamodb:wrong-secret",
+      "dynamodb:tampered",
+      "dynamodb:expired",
+      "dynamodb:scope",
+      "dynamodb:empty-policy",
+      "dynamodb:awssim-allowed",
+      "dynamodb:awssim-denied",
+      "dynamodb:outside-prefix",
+      "dynamodb:configured-key",
+      "sqs:missing",
+      "sqs:unknown",
+      "sqs:malformed",
+      "sqs:wrong-secret",
+      "sqs:tampered",
+      "sqs:expired",
+      "sqs:scope",
+      "sqs:empty-policy",
+      "sqs:awssim-allowed",
+      "sqs:awssim-denied",
+      "sqs:outside-prefix",
+      "sqs:configured-key",
+      "S3 signed chunks accepted",
+      "S3 signed chunks tampering rejected",
+      "S3 signed trailer accepted",
+      "S3 signed trailer tampering rejected",
+      "S3 compound operation rejected",
+      "S3 compound operation rejected",
+      "dynamodb: query/body resource confusion rejected",
+      "sqs: query/body resource confusion rejected",
+      "S3 ambiguous path rejected",
+      "S3 x-id query parameter and x-amz-meta-* underscore signed headers accepted",
+      "S3 x-id query tampering rejected by SigV4 verification",
+      "S3 semantic query parameters fail closed even with x-id",
+      "S3 HEAD 403 returns x-amzn-errortype without body",
+      "SQS ChangeMessageVisibility and PurgeQueue supported in enforced mode",
+      "SQS SetQueueAttributes enforced: denied principal 403, unrestricted principal 200"
+    ]
+  },
+  "openIntegration": {
+    "ok": true,
+    "client": "aws-cli",
+    "checks": [
+      "occupied-port exit 3",
+      "S3 us-east-1 idempotent CreateBucket vs non-us-east-1 BucketAlreadyOwnedByYou",
+      "S3 create/put/get byte equality/delete",
+      "DynamoDB create/put/get equality/delete",
+      "SQS create/send/receive/nack(0)/delete message/delete queue",
+      "persistent S3 bytes survive graceful restart"
+    ],
+    "leftovers": 0
+  },
+  "enforceIntegration": {
+    "ok": true,
+    "client": "aws-cli",
+    "checks": [
+      "occupied-port exit 3",
+      "S3 us-east-1 idempotent CreateBucket vs non-us-east-1 BucketAlreadyOwnedByYou",
+      "S3 create/put/get byte equality/delete",
+      "DynamoDB create/put/get equality/delete",
+      "SQS create/send/receive/nack(0)/delete message/delete queue",
+      "persistent S3 bytes survive graceful restart"
+    ],
+    "leftovers": 0
+  },
+  "otherLocalChecks": [
+    "JSON/XML/CLI error escaping",
+    "source integrity",
+    "automatic release version",
+    "release publisher contract"
+  ],
+  "ciArtifactLocalChecks": {
+    "sha256": "a61b7dddaf024a20fd2bf74a3bf335c2d0efd945fec46a31c301fa32768e8ae8",
+    "mono": {
+      "ok": true,
+      "engine": "/home/ubuntu/lmctl-mono/bin/lmscript",
+      "check_count": 14,
+      "sdk_available": false,
+      "checks": [
+        "open: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+        "open: four SQS template requests, typed count, attributes and policy",
+        "open: S3 hostile UTF-8 bytes round trip and cleanup",
+        "open: S3 vendor XML policy boundary",
+        "open: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+        "open: one-bit SigV4 tampering JSON error/control",
+        "open: policy rewrite/restart changes allow to deny only in enforce mode",
+        "enforce: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+        "enforce: four SQS template requests, typed count, attributes and policy",
+        "enforce: S3 hostile UTF-8 bytes round trip and cleanup",
+        "enforce: S3 vendor XML policy boundary",
+        "enforce: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+        "enforce: one-bit SigV4 tampering JSON error/control",
+        "enforce: policy rewrite/restart changes allow to deny only in enforce mode"
+      ]
+    },
+    "global": {
+      "ok": true,
+      "engine": "/home/ubuntu/.nvm/versions/node/v24.22.0/bin/lmscript",
+      "check_count": 14,
+      "sdk_available": false,
+      "checks": [
+        "open: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+        "open: four SQS template requests, typed count, attributes and policy",
+        "open: S3 hostile UTF-8 bytes round trip and cleanup",
+        "open: S3 vendor XML policy boundary",
+        "open: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+        "open: one-bit SigV4 tampering JSON error/control",
+        "open: policy rewrite/restart changes allow to deny only in enforce mode",
+        "enforce: all generated payloads reject unresolved placeholders (literal fixture allowlist)",
+        "enforce: four SQS template requests, typed count, attributes and policy",
+        "enforce: S3 hostile UTF-8 bytes round trip and cleanup",
+        "enforce: S3 vendor XML policy boundary",
+        "enforce: DynamoDB templated create/put/get/delete, complete item and hostile byte equality",
+        "enforce: one-bit SigV4 tampering JSON error/control",
+        "enforce: policy rewrite/restart changes allow to deny only in enforce mode"
+      ]
+    }
+  },
+  "ciJobs": [
+    {
+      "name": "version",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162010958"
+    },
+    {
+      "name": "parity-ddb",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162011333"
+    },
+    {
+      "name": "native (ubuntu-22.04-arm, linux-arm64, 25.0.2)",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162090564"
+    },
+    {
+      "name": "native (macos-15-intel, macos-x64, 25.0.1)",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162090622"
+    },
+    {
+      "name": "native (windows-2022, windows-x64, 25.0.2, .exe)",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162090770"
+    },
+    {
+      "name": "native (ubuntu-22.04, linux-x64, 25.0.2)",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162090982"
+    },
+    {
+      "name": "native (macos-15, macos-arm64, 25.0.2)",
+      "conclusion": "success",
+      "url": "https://github.com/lmctl-ai/awssim/actions/runs/46793597483/job/143162091916"
+    }
+  ]
+}
