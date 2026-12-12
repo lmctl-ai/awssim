@@ -4,6 +4,14 @@ awssim is a local AWS emulator shipped as one native executable. It is an overla
 
 Start at `durable-memory/index.md` for design notes, status and next steps.
 
+## Relationships
+
+```repo-map
+repo: lmctl-ai/awssim
+tests: lmctl-ai/lmaws   # CI runs the pinned lmaws client against it
+dependents: lmctlhq/cloudop
+```
+
 ## Rules for agents
 
 - Do not edit pinned upstream code in place. Changes live in the overlay under `src/` and are tracked by `overlay.lock.json`; keep the `*.lock.json` files consistent with what you change.
